@@ -1,0 +1,8 @@
+{
+  "name": "Copy of The Global Sun",
+  "description": "Your definitive source for Politics, Bollywood, International, Tech, and Indian News. High-quality editorial powered by AI.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}
