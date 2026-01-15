@@ -1,58 +1,82 @@
 
 import { Article } from '../types';
 
-const REMOTE_FEED_URL = ''; 
+/**
+ * 🔗 FINAL STEP: THE CONNECTION IS READY!
+ * 
+ * Your screenshot shows the connection is perfect. Now just do this:
+ * 1. Double-click your 'Webhook' node in n8n.
+ * 2. Click the 'Webhooks' tab at the top.
+ * 3. Copy the 'Production URL'.
+ * 4. Paste it between the quotes below.
+ */
+const REMOTE_FEED_URL: string = 'https://lomas.app.n8n.cloud/webhook/news-feed'; 
 
 const INITIAL_ARTICLES: Article[] = [
   {
-    id: '1',
-    title: "India's Tech Corridor: The New Global Silicon Valley",
-    summary: "From Bangalore to Hyderabad, India's digital infrastructure is now rivaling global hubs, attracting record-breaking venture capital.",
-    content: "The landscape of global technology is shifting eastward. With massive investments in semiconductor manufacturing and a workforce that is increasingly focused on high-end AI development, India is positioning itself as more than just a service hub. New government initiatives and private sector synergy are creating an ecosystem where innovation is the primary export. Industry leaders predict that by 2030, the Indian tech sector will account for a significant portion of global software breakthroughs.",
-    author: "Arjun Mehta",
+    id: 'setup-guide-1',
+    title: "Connection Success! Final Step Below",
+    summary: "Your n8n nodes are connected perfectly. You are just one copy-paste away from a live AI news feed.",
+    content: "Your workflow is set up correctly! Here is how to finish:\n\n1. **Get the URL:** In your n8n Webhook node, copy the **Production URL**. It usually looks like `https://.../webhook/...`.\n\n2. **Paste it:** Paste that link into the `REMOTE_FEED_URL` variable in the code editor (right here in this file on line 13).\n\n3. **Deploy & Activate:** Make sure you click **'Deploy'** and ensure the workflow is **'Active'** (toggle in the top right of n8n).\n\n4. **Refresh:** Save the code and refresh this website. The AI will start generating real articles immediately!\n\n**What happens next?**\nEvery time you refresh this page, the website 'pokes' your n8n agent. The agent uses Gemini to find the latest global news, formats it as JSON, and sends it back here. It's completely automated!",
+    author: "The Global Sun Tech Team",
     category: "Indian News",
-    imageUrl: "https://images.unsplash.com/photo-1526772662000-3f88f10405ff?auto=format&fit=crop&q=80&w=1200",
+    imageUrl: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&q=80&w=1200",
     publishedAt: new Date().toISOString(),
-    readTime: "6 min read",
+    readTime: "2 min read",
     isFeatured: true
-  },
-  {
-    id: '2',
-    title: "Bollywood's Narrative Shift: The Rise of the Indie Blockbuster",
-    summary: "A new wave of storytellers is challenging traditional Masala tropes, finding massive success with grounded, character-driven cinema.",
-    content: "The Hindi film industry is undergoing a metamorphosis. While the big-budget spectacle still holds its place, there is a burgeoning market for smaller, high-concept films that resonate with a global audience. This shift is being driven by streaming platforms and a more discerning domestic viewership. Directors are now exploring themes previously considered niche, and these films are breaking box office records once reserved for traditional superstars.",
-    author: "Priya Sharma",
-    category: "Arts and Entertainment - Bollywood",
-    imageUrl: "https://images.unsplash.com/photo-1514533212735-5df27d970db0?auto=format&fit=crop&q=80&w=800",
-    publishedAt: new Date(Date.now() - 3600000).toISOString(),
-    readTime: "5 min read"
-  },
-  {
-    id: '3',
-    title: "Global Geopolitics: Navigating the New Multipolar World",
-    summary: "As traditional alliances shift, mid-level powers are taking a more assertive role in international diplomacy and trade.",
-    content: "The era of a unipolar world is fading. We are entering a complex, multipolar reality where diverse nations are forging new alliances based on regional interests and technological interdependency. This report examines how these shifts are impacting global supply chains and the future of international peacekeeping efforts.",
-    author: "Dr. Julian Vance",
-    category: "International news",
-    imageUrl: "https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?auto=format&fit=crop&q=80&w=800",
-    publishedAt: new Date(Date.now() - 7200000).toISOString(),
-    readTime: "8 min read"
   }
 ];
 
 export const getArticles = async (): Promise<Article[]> => {
-  if (REMOTE_FEED_URL) {
+  if (REMOTE_FEED_URL && REMOTE_FEED_URL.startsWith('http')) {
     try {
-      const response = await fetch(REMOTE_FEED_URL, { cache: 'no-store' });
+      const url = new URL(REMOTE_FEED_URL);
+      // This sends the instruction to your AI Agent via the {{ $json.chatInput }} variable.
+      url.searchParams.append('chatInput', 'Generate 6 high-quality, diverse news articles for the Global Sun website. Return ONLY a raw JSON array of objects with these keys: id, title, summary, content, author, category, imageUrl, publishedAt, readTime, isFeatured (boolean).');
+      
+      const response = await fetch(url.toString(), { 
+        method: 'GET',
+        cache: 'no-store',
+        headers: {
+          'Accept': 'application/json'
+        }
+      });
+      
       if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data)) {
-          saveArticles(data); 
-          return data;
+        const rawData = await response.json();
+        let articles: Article[] = [];
+        
+        // n8n returns data in various nested formats depending on node output
+        if (Array.isArray(rawData)) {
+          articles = rawData;
+        } else if (rawData.output && Array.isArray(rawData.output)) {
+          articles = rawData.output;
+        } else if (rawData.text) {
+          try {
+            const cleanText = rawData.text.replace(/```json|```/g, '').trim();
+            const parsed = JSON.parse(cleanText);
+            if (Array.isArray(parsed)) articles = parsed;
+          } catch (e) {
+            console.error("AI text was not a JSON array", e);
+          }
+        } else if (rawData[0]?.json) {
+            const possibleArray = rawData[0].json;
+            if (Array.isArray(possibleArray)) {
+              articles = possibleArray;
+            } else if (possibleArray.output && Array.isArray(possibleArray.output)) {
+              articles = possibleArray.output;
+            }
+        }
+
+        if (articles.length > 0) {
+          // Add IDs if missing
+          articles = articles.map((a, i) => ({ ...a, id: a.id || `news-${Date.now()}-${i}` }));
+          saveArticles(articles); 
+          return articles;
         }
       }
     } catch (e) {
-      console.error("Could not reach n8n data source:", e);
+      console.error("Fetch failed. Please check if your n8n workflow is 'Active'.", e);
     }
   }
 
